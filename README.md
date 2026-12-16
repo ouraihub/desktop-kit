@@ -34,7 +34,7 @@ Windows 首次使用：在安装了依赖的目录运行 `node_modules\@ouraihub
 | 命令 | 作用 |
 | --- | --- |
 | `desktop-kit version [tag]` | 输出统一的版本号；带 tag 时还检查 tag 是否等于 `tagPrefix + 版本` |
-| `desktop-kit build [--skip-verify]` | 本机平台的发布构建，产物写到 `dist/candidate-<平台>/`；Windows 还会更新 `dist/<产品名>/` 里的 exe（不动旁边的 `data/`） |
+| `desktop-kit build [--skip-verify] [--clean-after]` | 本机平台的发布构建，产物写到 `dist/candidate-<平台>/`；Windows 还会更新 `dist/<产品名>/` 里的 exe（不动旁边的 `data/`） |
 | `desktop-kit candidate verify <dir>` | 校验候选包目录：身份、文件集合、大小、哈希 |
 | `desktop-kit publish <tag> [--from <dir>] [--changes <file>] [--run <id>]` | 把各平台候选包发布为 GitHub Release（默认读 `dist/candidates/`）；`--changes` 是本版更新内容，放在说明最前；`--run` 是下载候选包所用的 workflow run，候选包必须正是它构建的 |
 | `desktop-kit dev [参数]` | `tauri dev` |
@@ -42,6 +42,8 @@ Windows 首次使用：在安装了依赖的目录运行 `node_modules\@ouraihub
 | `desktop-kit clean [--deep]` | 删除编译产物；`--deep` 再删全部 `node_modules`，之后 `pnpm install` 恢复 |
 
 `DESKTOP_KIT_LOG=debug` 打印每条执行的命令。日志写 stderr；stdout 只输出命令结果（版本号、清单），可以直接用管道读取。出错时日志为 `E_<类别>: 说明`，下一行是处理建议；退出码 64 为用法错误，78 为配置错误，其余为 1。
+
+本地需要节省磁盘时，运行 `pnpm run build:app --clean-after`。打包使用独立的 `target/package-*`，候选包校验通过后清理该目录，并记录磁盘可用空间的变化。开发缓存、发布产物和笔记库保留。打包失败时保留本次构建目录，路径见构建日志。
 
 ## 配置 `desktopKit`
 

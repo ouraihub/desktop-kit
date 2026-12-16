@@ -3,6 +3,7 @@ import type { Logger } from '../core/logger.mjs';
 export interface CleanOptions {
     /** Also remove node_modules. Restored by `pnpm install`. */
     readonly deep: boolean;
+    readonly targetOnly?: boolean;
 }
 export interface CleanReport {
     readonly removed: number;

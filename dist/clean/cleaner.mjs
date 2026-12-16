@@ -57,7 +57,8 @@ export class Cleaner {
         const kept = [];
         let removed = 0;
         try {
-            for (const root of this.generatedRoots())
+            const roots = options.targetOnly ? [this.targetDir] : this.generatedRoots();
+            for (const root of roots)
                 if (existsSync(root))
                     removed += this.remove(root, kept);
         }
@@ -65,7 +66,7 @@ export class Cleaner {
             throw new ArtifactError('Clean stopped: a file is in use', { cause: error, hint: `Close ${this.config.productName}, dev servers and cargo, then rerun` });
         }
         // Node's recursive rm unlinks links instead of following them and retries read-only files on Windows.
-        if (options.deep)
+        if (options.deep && !options.targetOnly)
             for (const root of this.dependencyRoots())
                 if (existsSync(root)) {
                     rmSync(root, { recursive: true, force: true, maxRetries: 3 });

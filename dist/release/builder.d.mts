@@ -8,6 +8,7 @@ import type { CandidateManifest, CandidateStore } from './candidate.mjs';
 import type { WindowsPackager } from './windows.mjs';
 export interface BuildOptions {
     readonly skipVerify: boolean;
+    readonly cleanAfter?: boolean;
 }
 /**
  * Native release for the host platform: version check, verify gate, `tauri build`, then
@@ -25,6 +26,7 @@ export declare class ReleaseBuilder {
     private readonly logger;
     constructor(config: KitConfig, cargo: CargoProject, versions: VersionCheck, toolchain: CommandRunner, process: CommandRunner, candidates: CandidateStore, windows: WindowsPackager, logger: Logger);
     build(options: BuildOptions): CandidateManifest;
+    private createBuildTarget;
     private freshBundle;
     /** Executable names as built: Tauri renames the main binary to productName unless mainBinaryName is set. */
     private executables;

@@ -1,6 +1,7 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, statfsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { Cleaner, DataDirectoryPolicy } from '../clean/cleaner.mjs';
 import { ArtifactError } from '../core/errors.mjs';
 import { regularFile, rejectLinks } from '../core/fs.mjs';
 import { hostPlatform, PLATFORM_SPECS } from '../platform.mjs';
@@ -52,31 +53,57 @@ export class ReleaseBuilder {
             pnpm(['run', this.config.verifyScript]);
         if (platform === 'macos')
             this.prepareMacIcon();
+        const isolatedTarget = options.cleanAfter ? this.createBuildTarget() : undefined;
+        const outputEnv = isolatedTarget === undefined ? {} : { env: { CARGO_TARGET_DIR: isolatedTarget, CARGO_BUILD_BUILD_DIR: isolatedTarget } };
         const spec = PLATFORM_SPECS[platform];
         const started = Date.now();
-        pnpm(['exec', 'tauri', 'build', '--target', spec.triple, '--bundles', spec.bundles.join(',')]);
+        this.toolchain.run({
+            command: 'pnpm',
+            args: ['exec', 'tauri', 'build', '--target', spec.triple, '--bundles', spec.bundles.join(',')],
+            cwd: this.config.appDir,
+            ...outputEnv,
+        });
         for (const binary of this.config.portable.binaries)
             this.toolchain.run({
                 command: 'cargo',
                 args: ['build', '--release', '--locked', '--target', spec.triple, '-p', binary, '--manifest-path', this.cargo.manifest],
                 cwd: this.config.tauriDir,
+                ...outputEnv,
             });
-        const release = path.join(this.cargo.targetDir, spec.triple, 'release');
+        const release = path.join(isolatedTarget ?? this.cargo.targetDir, spec.triple, 'release');
         const sources = new Map();
         for (const kind of spec.bundles)
             sources.set(kind, this.freshBundle(release, kind, version, started));
         const stage = mkdtempSync(path.join(tmpdir(), `desktop-kit-${this.config.productName}-`));
+        let manifest;
         try {
             if (platform === 'windows')
                 sources.set('portable', this.windowsPortable(release, version, sources, stage));
-            const manifest = this.candidates.write(path.join(this.config.appDir, 'dist', `candidate-${platform}`), { version, platform, sourceSha, buildRunId: process.env['GITHUB_RUN_ID'] ?? 'local' }, sources);
+            manifest = this.candidates.write(path.join(this.config.appDir, 'dist', `candidate-${platform}`), { version, platform, sourceSha, buildRunId: process.env['GITHUB_RUN_ID'] ?? 'local' }, sources);
             for (const artifact of manifest.artifacts)
                 this.logger.info('package', { file: artifact.path, size: artifact.size });
-            return manifest;
         }
         finally {
             rmSync(stage, { recursive: true, force: true });
         }
+        if (isolatedTarget !== undefined) {
+            rejectLinks(isolatedTarget);
+            const volume = path.dirname(isolatedTarget);
+            const before = statfsSync(volume);
+            const cleaner = new Cleaner(this.config, isolatedTarget, new DataDirectoryPolicy(this.config.repoRoot), this.logger.child('clean'));
+            cleaner.clean({ deep: false, targetOnly: true });
+            const after = statfsSync(volume);
+            this.logger.info('package cleanup finished', { freedBytes: after.bavail * after.bsize - before.bavail * before.bsize });
+        }
+        return manifest;
+    }
+    createBuildTarget() {
+        const parent = path.join(this.config.appDir, 'target');
+        rejectLinks(parent);
+        mkdirSync(parent, { recursive: true });
+        const target = mkdtempSync(path.join(parent, 'package-'));
+        this.logger.info('isolated package build', { target });
+        return target;
     }
     freshBundle(release, kind, version, started) {
         const [sub, extension] = BUNDLES[kind];

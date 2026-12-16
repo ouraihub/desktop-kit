@@ -10,7 +10,8 @@ import { DesktopKit } from './kit.mjs'
 const USAGE = `Usage: desktop-kit <command> [options]   (run from the app directory, or set DESKTOP_KIT_APP)
 
   version [tag]            print the agreed app version; with a tag, also check it matches
-  build [--skip-verify]    verify gate, tauri build, dist/candidate-<platform> (+ dist/<product> on Windows)
+  build [--skip-verify] [--clean-after]
+                           build and verify packages; --clean-after removes isolated Cargo output on success
   candidate verify <dir>   check a candidate directory's manifest, file set and hashes
   publish <tag> [--from <dir>] [--changes <file>] [--run <id>]
                            publish verified candidates (default dir: dist/candidates); --changes is
@@ -38,7 +39,7 @@ function main(argv: readonly string[]): void {
     args: passthrough ? [] : rest,
     allowPositionals: true,
     strict: true,
-    options: { 'skip-verify': { type: 'boolean' }, deep: { type: 'boolean' }, from: { type: 'string' }, changes: { type: 'string' }, run: { type: 'string' } },
+    options: { 'skip-verify': { type: 'boolean' }, 'clean-after': { type: 'boolean' }, deep: { type: 'boolean' }, from: { type: 'string' }, changes: { type: 'string' }, run: { type: 'string' } },
   })
   const appDir = process.env['DESKTOP_KIT_APP'] ?? process.cwd()
   const logger = new ConsoleLogger('desktop-kit')
@@ -50,7 +51,10 @@ function main(argv: readonly string[]): void {
       process.stdout.write(`${kit.versions.verify(first)}\n`)
       return
     case 'build':
-      kit.builder().build({ skipVerify: parsed.values['skip-verify'] === true || process.env['DESKTOP_KIT_SKIP_VERIFY'] === '1' })
+      kit.builder().build({
+        skipVerify: parsed.values['skip-verify'] === true || process.env['DESKTOP_KIT_SKIP_VERIFY'] === '1',
+        cleanAfter: parsed.values['clean-after'] === true,
+      })
       return
     case 'candidate':
       if (first !== 'verify' || second === undefined) throw new UsageError('candidate verify <dir>')
